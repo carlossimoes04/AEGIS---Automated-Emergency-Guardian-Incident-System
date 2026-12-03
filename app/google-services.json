@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "738468962622",
+    "project_id": "aegis---group16",
+    "storage_bucket": "aegis---group16.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:738468962622:android:85c9f51c81bde1c6784c6f",
+        "android_client_info": {
+          "package_name": "cmov.grupo16.aegis"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDvkN1JyUFhXL_AI1ubc1_FsEH-7yk-KYg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

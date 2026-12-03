@@ -40,7 +40,10 @@ import cmov.grupo16.aegis.feature_scanner.ui.CameraScannerScreen
 import cmov.grupo16.aegis.feature_scanner.ui.DetectionResultScreen
 import cmov.grupo16.aegis.feature_scanner.ui.ScannerUiState
 import cmov.grupo16.aegis.feature_scanner.ui.ScannerViewModel
-
+import cmov.grupo16.aegis.feature_auth.ui.AuthViewModel
+import cmov.grupo16.aegis.feature_auth.ui.LoginScreen
+import cmov.grupo16.aegis.feature_auth.ui.RegisterScreen
+import cmov.grupo16.aegis.feature_report.ui.ReportViewModel
 private data class BottomNavItem(
     val route: String,
     val label: String,
@@ -56,8 +59,27 @@ fun AegisNavGraph(
     val scannerViewModel: ScannerViewModel = viewModel(factory = ScannerViewModel.Factory)
     val mapViewModel: MapViewModel = viewModel(factory = MapViewModel.Factory)
 
+    val authViewModel: AuthViewModel = viewModel(
+        factory = AuthViewModel.Factory
+    )
+
+    val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
+
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+
+    LaunchedEffect(authUiState.isAuthenticated) {
+        if (authUiState.isAuthenticated &&
+            currentRoute != ScreenRoutes.MAP
+        ) {
+            navController.navigate(ScreenRoutes.MAP) {
+                popUpTo(ScreenRoutes.LOGIN) {
+                    inclusive = true
+                }
+                launchSingleTop = true
+            }
+        }
+    }
 
     val showBottomBar = currentRoute in listOf(
         ScreenRoutes.MAP,
@@ -97,11 +119,45 @@ fun AegisNavGraph(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = ScreenRoutes.MAP,
+            startDestination = if (authUiState.isAuthenticated) {
+                ScreenRoutes.MAP
+            } else {
+                ScreenRoutes.LOGIN
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
+            // Login
+            composable(ScreenRoutes.LOGIN) {
+                LoginScreen(
+                    isLoading = authUiState.isLoading,
+                    errorMessage = authUiState.errorMessage,
+                    onLogin = { email, password ->
+                        authViewModel.login(email, password)
+                    },
+                    onNavigateToRegister = {
+                        authViewModel.clearError()
+                        navController.navigate(ScreenRoutes.REGISTER)
+                    }
+                )
+            }
+
+            // Register
+            composable(ScreenRoutes.REGISTER) {
+                RegisterScreen(
+                    isLoading = authUiState.isLoading,
+                    errorMessage = authUiState.errorMessage,
+                    onRegister = { email, password ->
+                        authViewModel.register(email, password)
+                    },
+                    onNavigateToLogin = {
+                        authViewModel.clearError()
+                        navController.popBackStack()
+                    }
+                )
+            }
+
             // Map
             composable(ScreenRoutes.MAP) {
                 MapScreen(
@@ -177,6 +233,12 @@ fun AegisNavGraph(
 
             // Incident Report
             composable(ScreenRoutes.REPORT) {
+                val reportViewModel: ReportViewModel = viewModel(
+                    factory = ReportViewModel.Factory
+                )
+
+                val reportUiState by reportViewModel.uiState.collectAsStateWithLifecycle()
+
                 val mapState by mapViewModel.uiState.collectAsStateWithLifecycle()
 
                 ReportScreen(
@@ -186,14 +248,39 @@ fun AegisNavGraph(
                         navController.popBackStack()
                     },
                     onSubmit = { incidentType, description ->
-                        Toast.makeText(
-                            context,
-                            "Report submitted: $incidentType",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        navController.popBackStack(ScreenRoutes.MAP, inclusive = false)
+                        reportViewModel.submitReport(
+                            incidentType = incidentType,
+                            description = description,
+                            latitude = mapState.userLocation?.latitude,
+                            longitude = mapState.userLocation?.longitude
+                        )
                     }
                 )
+
+                LaunchedEffect(reportUiState.isSuccess) {
+                    if (reportUiState.isSuccess) {
+                        Toast.makeText(
+                            context,
+                            "Incident report submitted successfully!",
+                            Toast.LENGTH_SHORT
+                        ).show()
+
+                        navController.popBackStack(
+                            ScreenRoutes.MAP,
+                            inclusive = false
+                        )
+                    }
+                }
+
+                LaunchedEffect(reportUiState.errorMessage) {
+                    reportUiState.errorMessage?.let { error ->
+                        Toast.makeText(
+                            context,
+                            error,
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
             }
         }
     }

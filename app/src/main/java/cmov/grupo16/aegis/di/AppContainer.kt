@@ -1,10 +1,18 @@
 package cmov.grupo16.aegis.di
 
 import cmov.grupo16.aegis.core.network.NvidiaApiService
+import cmov.grupo16.aegis.feature_auth.data.AuthRepositoryImpl
+import cmov.grupo16.aegis.feature_auth.domain.AuthRepository
 import cmov.grupo16.aegis.feature_scanner.data.remote.FandomApiService
 import cmov.grupo16.aegis.feature_scanner.data.repository.VillainDetectionRepositoryImpl
 import cmov.grupo16.aegis.feature_scanner.domain.repository.VillainDetectionRepository
+import com.google.firebase.auth.FirebaseAuth
 import com.google.gson.Gson
+import com.google.firebase.database.FirebaseDatabase
+import cmov.grupo16.aegis.feature_auth.data.repository.UserRepositoryImpl
+import cmov.grupo16.aegis.feature_auth.domain.UserRepository
+import cmov.grupo16.aegis.feature_report.data.repository.IncidentReportRepositoryImpl
+import cmov.grupo16.aegis.feature_report.domain.IncidentReportRepository
 
 /**
  * Manual Dependency Injection container holding app-wide singletons.
@@ -26,6 +34,39 @@ object AppContainer {
             nvidiaApiService = nvidiaApiService,
             fandomApiService = fandomApiService,
             gson = gson
+        )
+    }
+
+    // Firebase Authentication
+    val firebaseAuth: FirebaseAuth by lazy {
+        FirebaseAuth.getInstance()
+    }
+
+    // Firebase Realtime Database
+    val firebaseDatabase: FirebaseDatabase by lazy {
+        FirebaseDatabase.getInstance(
+            "https://aegis---group16-default-rtdb.europe-west1.firebasedatabase.app"
+        )
+    }
+
+    // Authentication Repository
+    val authRepository: AuthRepository by lazy {
+        AuthRepositoryImpl(
+            firebaseAuth = firebaseAuth
+        )
+    }
+
+    // User Repository
+    val userRepository: UserRepository by lazy {
+        UserRepositoryImpl(
+            firebaseDatabase = firebaseDatabase
+        )
+    }
+
+    // Incident Report Repository
+    val incidentReportRepository: IncidentReportRepository by lazy {
+        IncidentReportRepositoryImpl(
+            firebaseDatabase = firebaseDatabase
         )
     }
 }
