@@ -35,6 +35,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import cmov.grupo16.aegis.feature_map.ui.MapScreen
 import cmov.grupo16.aegis.feature_map.ui.MapViewModel
+import cmov.grupo16.aegis.feature_map.ui.components.IncidentStatusDialog
+import cmov.grupo16.aegis.feature_map.ui.components.SafetyCheckDialog
 import cmov.grupo16.aegis.feature_report.ui.ReportScreen
 import cmov.grupo16.aegis.feature_scanner.ui.CameraScannerScreen
 import cmov.grupo16.aegis.feature_scanner.ui.DetectionResultScreen
@@ -58,6 +60,7 @@ fun AegisNavGraph(
     val context = LocalContext.current
     val scannerViewModel: ScannerViewModel = viewModel(factory = ScannerViewModel.Factory)
     val mapViewModel: MapViewModel = viewModel(factory = MapViewModel.Factory)
+    val mapUiState by mapViewModel.uiState.collectAsStateWithLifecycle()
 
     val authViewModel: AuthViewModel = viewModel(
         factory = AuthViewModel.Factory
@@ -283,6 +286,23 @@ fun AegisNavGraph(
                 }
             }
         }
+    }
+
+    // Alerta do acelerómetro ("Are you OK?"): aparece por cima de QUALQUER ecrã
+    if (mapUiState.showSafetyCheck) {
+        SafetyCheckDialog(
+            onSafe = { mapViewModel.onUserSafe() },
+            onNeedHelp = { mapViewModel.onUserNeedsHelp() }
+        )
+    }
+
+    // Pergunta "O perigo ainda existe?" quando o utilizador está perto de uma zona
+    mapUiState.incidentToConfirm?.let { incident ->
+        IncidentStatusDialog(
+            incident = incident,
+            onAnswer = { status -> mapViewModel.onIncidentStatusAnswered(status) },
+            onDismiss = { mapViewModel.onIncidentConfirmDismissed() }
+        )
     }
 }
 

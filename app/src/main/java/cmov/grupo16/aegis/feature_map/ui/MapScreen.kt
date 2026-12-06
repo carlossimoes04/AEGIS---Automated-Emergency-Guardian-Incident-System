@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import cmov.grupo16.aegis.feature_map.ui.components.IncidentDetailBottomSheet
 import cmov.grupo16.aegis.feature_map.ui.components.MapboxMapContainer
 import com.mapbox.geojson.Point
 import com.mapbox.maps.extension.compose.animation.viewport.rememberMapViewportState
@@ -144,6 +145,9 @@ fun MapScreen(
             context, Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
         if (alreadyGranted) viewModel.onPermissionResult(true) else requestLocationPermission()
+
+        // NOVO: começar a ouvir os incidentes do Firebase (marcadores + zonas)
+        viewModel.startObservingIncidents()
     }
 
     // =======================================================================
@@ -180,7 +184,10 @@ fun MapScreen(
         MapboxMapContainer(
             mapViewportState = mapViewportState,
             showUserLocation = uiState.hasLocationPermission,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            // NOVO: incidentes a desenhar e o que fazer ao tocar num marcador
+            incidents = uiState.incidents,
+            onIncidentClick = { incident -> viewModel.onIncidentSelected(incident) }
         )
 
         // ---------- HUD superior: estado do GPS e coordenadas ----------
@@ -260,6 +267,17 @@ fun MapScreen(
                 Icon(Icons.Filled.CameraAlt, contentDescription = "Abrir scanner")
             }
         }
+    }
+
+    // ===== NOVO: detalhe do incidente (Ecrã 5) =====
+    // Quando há um incidente selecionado (tocou-se num marcador),
+    // abre o painel de baixo com os detalhes.
+    uiState.selectedIncident?.let { incident ->
+        IncidentDetailBottomSheet(
+            incident = incident,
+            userLocation = uiState.userLocation,
+            onDismiss = { viewModel.onIncidentDismissed() }
+        )
     }
 }
 
