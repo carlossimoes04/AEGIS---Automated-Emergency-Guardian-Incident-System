@@ -29,7 +29,8 @@ class ReportViewModel(
         incidentType: String,
         description: String,
         latitude: Double?,
-        longitude: Double?
+        longitude: Double?,
+        imageUrl: String? = null
     ) {
         viewModelScope.launch {
 
@@ -50,7 +51,8 @@ class ReportViewModel(
                 description = description,
                 latitude = latitude,
                 longitude = longitude,
-                timestamp = System.currentTimeMillis()
+                timestamp = System.currentTimeMillis(),
+                imageUrl = imageUrl
             )
 
             val result = incidentReportRepository.saveIncidentReport(report)

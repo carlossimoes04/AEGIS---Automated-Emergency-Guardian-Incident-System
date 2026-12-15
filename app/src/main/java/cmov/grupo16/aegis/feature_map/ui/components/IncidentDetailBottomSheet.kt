@@ -13,6 +13,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+import android.util.Base64
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+
 import cmov.grupo16.aegis.feature_map.domain.incidents.MapIncident
 import cmov.grupo16.aegis.feature_map.ui.UserLocation
 import cmov.grupo16.aegis.feature_map.ui.distanceInMeters
@@ -39,65 +53,89 @@ fun IncidentDetailBottomSheet(
     val color = incidentColor(incident)
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,     // fechar ao arrastar para baixo ou tocar fora
+        onDismissRequest = onDismiss,
         containerColor = Color(0xFF0F172A),
         contentColor = Color.White
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp, bottom = 40.dp)
+                .padding(start = 24.dp, end = 24.dp, bottom = 40.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.Top
         ) {
-            // Estado (ex.: "AEGIS // ACTIVE THREAT"), na cor do incidente
-            Text(
-                text = "AEGIS // ${incidentLabel(incident)}",
-                color = color,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp
-            )
+            // lado esquerdo - detalhes da ocorrência
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "AEGIS // ${incidentLabel(incident)}",
+                    color = color,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
 
-            // Tipo de incidente (título)
-            Text(
-                text = incident.type,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 8.dp)
-            )
+                Text(
+                    text = incident.type,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
 
-            // Descrição
-            Text(
-                text = incident.description,
-                fontSize = 15.sp,
-                color = Color(0xFFCBD5E1),
-                modifier = Modifier.padding(top = 8.dp)
-            )
+                Text(
+                    text = incident.description,
+                    fontSize = 15.sp,
+                    color = Color(0xFFCBD5E1),
+                    modifier = Modifier.padding(top = 8.dp)
+                )
 
-            // Hora (estilo militar) e distância
-            Text(
-                text = "TIME: " + formatTime(incident.timestamp),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                color = Color(0xFF00E5FF),
-                modifier = Modifier.padding(top = 16.dp)
-            )
-            Text(
-                text = "DISTANCE: " + formatDistance(incident, userLocation),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                color = Color(0xFF00E5FF)
-            )
-            Text(
-                text = "DANGER RADIUS: ${DANGER_ZONE_RADIUS_METERS.toInt()} m",
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                color = Color(0xFF00E5FF)
-            )
+                Text(
+                    text = "TIME: " + formatTime(incident.timestamp),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    color = Color(0xFF00E5FF),
+                    modifier = Modifier.padding(top = 16.dp)
+                )
+                Text(
+                    text = "DISTANCE: " + formatDistance(incident, userLocation),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    color = Color(0xFF00E5FF)
+                )
+                Text(
+                    text = "DANGER RADIUS: ${DANGER_ZONE_RADIUS_METERS.toInt()} m",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    color = Color(0xFF00E5FF)
+                )
+            }
+
+            // lado direito - foto retrato, só aparece se o report tiver imagem
+            val imageUrl = incident.imageUrl
+            if (!imageUrl.isNullOrBlank()) {
+                val imageModel: Any = remember(imageUrl) {
+                    if (imageUrl.startsWith("data:image")) {
+                        Base64.decode(imageUrl.substringAfter(","), Base64.DEFAULT)
+                    } else {
+                        imageUrl
+                    }
+                }
+
+                AsyncImage(
+                    model = imageModel,
+                    contentDescription = incident.type,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .width(115.dp)
+                        .height(155.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.dp, color, RoundedCornerShape(10.dp))
+                )
+            }
         }
     }
 }
 
-/** Data/hora estilo militar, como pede o guia visual: 2026-12-06 14:25 */
+/** Data/hora: 2026-12-06 14:25 */
 private fun formatTime(timestamp: Long): String {
     val format = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
     return format.format(Date(timestamp))

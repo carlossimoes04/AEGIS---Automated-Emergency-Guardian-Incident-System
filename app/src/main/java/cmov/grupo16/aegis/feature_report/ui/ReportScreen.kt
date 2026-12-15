@@ -43,10 +43,12 @@ fun ReportScreen(
     latitude: Double?,
     longitude: Double?,
     onBack: () -> Unit,
-    onSubmit: (String, String) -> Unit
+    onSubmit: (String, String) -> Unit,
+    initialIncidentType: String = "",
+    initialDescription: String = ""
 ) {
-    var incidentType by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
+    var incidentType by remember(initialIncidentType) { mutableStateOf(initialIncidentType) }
+    var description by remember(initialDescription) { mutableStateOf(initialDescription) }
 
     Column(
         modifier = Modifier
@@ -190,5 +192,6 @@ fun ReportScreen(
                 fontFamily = FontFamily.Monospace
             )
         }
+        Spacer(modifier = Modifier.height(64.dp))
     }
 }

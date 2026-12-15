@@ -6,5 +6,6 @@ data class IncidentReport(
     val description: String = "",
     val latitude: Double? = null,
     val longitude: Double? = null,
-    val timestamp: Long = 0L
+    val timestamp: Long = 0L,
+    val imageUrl: String? = null
 )
