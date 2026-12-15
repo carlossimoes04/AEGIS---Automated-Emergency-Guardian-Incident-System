@@ -34,7 +34,7 @@ object ImageUtils {
         return "data:image/jpeg;base64,$base64"
     }
 
-    private fun resizeIfNeeded(bitmap: Bitmap, maxDimension: Int): Bitmap {
+    fun resizeIfNeeded(bitmap: Bitmap, maxDimension: Int): Bitmap {
         val width = bitmap.width
         val height = bitmap.height
         val largestSide = max(width, height)
@@ -47,7 +47,7 @@ object ImageUtils {
         return Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true)
     }
 
-    private fun rotateIfNeeded(bitmap: Bitmap, rotationDegrees: Int): Bitmap {
+    fun rotateIfNeeded(bitmap: Bitmap, rotationDegrees: Int): Bitmap {
         val normalizedRotation = ((rotationDegrees % 360) + 360) % 360
         if (normalizedRotation == 0) return bitmap
 

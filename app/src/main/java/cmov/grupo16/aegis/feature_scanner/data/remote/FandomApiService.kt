@@ -12,14 +12,15 @@ interface FandomApiService {
     suspend fun getVillainPageImage(
         @Query("titles") title: String,
         @Query("action") action: String = "query",
-        @Query("prop") prop: String = "pageimages",
+        @Query("prop") prop: String = "pageimages|categories",
         @Query("pithumbsize") thumbSize: Int = 600,
+        @Query("cllimit") categoryLimit: String = "max",
         @Query("redirects") redirects: Int = 1,
         @Query("format") format: String = "json"
     ): FandomResponse
 
     companion object {
-        private const val BASE_URL = "https://marvelcinematicuniverse.fandom.com/"
+        private const val BASE_URL = "https://marvel-movies.fandom.com/"
 
         fun create(): FandomApiService {
             return Retrofit.Builder()

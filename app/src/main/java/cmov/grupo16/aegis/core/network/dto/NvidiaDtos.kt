@@ -73,6 +73,10 @@ data class NvidiaResponseMessage(
  * Structured villain identification parsed from the model's JSON string output.
  */
 data class NvidiaVillainResult(
+    @SerializedName("visual_traits")
+    val visualTraits: String? = null,
+    @SerializedName("antagonist_role")
+    val antagonistRole: String? = null,
     val villain: String = "Unknown Threat",
     @SerializedName("threat_level")
     val threatLevel: Int = 3

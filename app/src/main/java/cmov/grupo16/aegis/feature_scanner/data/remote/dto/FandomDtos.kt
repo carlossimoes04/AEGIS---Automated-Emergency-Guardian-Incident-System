@@ -1,23 +1,5 @@
 package cmov.grupo16.aegis.feature_scanner.data.remote.dto
 
-/*
-Data classes for the Marvel Fandom API.
-
-Green Goblin example:
-{"batchcomplete":"",
-    "query":{"normalized":
-        [{"from":"Green_Goblin","to":"Green Goblin"}],
-    "pages":{"343614":{"pageid":343614,"ns":0,"title":"Green Goblin",
-        "thumbnail":{
-            "source":
-                "https://static.wikia.nocookie.net/marvelcinematicuniverse/images/3/39/Green_Goblin_Infobox.png/revision/latest/scale-to-width-down/472?cb=20231202042217",
-            "width":472,"height":600},
-            "pageimage":"Green_Goblin_Infobox.png"}
-        }
-    }
-}
-*/
-
 /**
  * Root response wrapper returned by the MCU Fandom MediaWiki API.
  */
@@ -39,7 +21,8 @@ data class FandomQuery(
 data class FandomPage(
     val pageid: Int? = null,
     val title: String? = null,
-    val thumbnail: FandomThumbnail? = null
+    val thumbnail: FandomThumbnail? = null,
+    val categories: List<FandomCategory>? = null
 )
 
 /**
@@ -50,3 +33,5 @@ data class FandomThumbnail(
     val width: Int? = null,
     val height: Int? = null
 )
+
+data class FandomCategory(val title: String? = null)

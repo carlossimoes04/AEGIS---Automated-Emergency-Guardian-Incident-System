@@ -10,6 +10,9 @@ import cmov.grupo16.aegis.core.model.Villain
 import cmov.grupo16.aegis.core.network.NetworkResult
 import cmov.grupo16.aegis.di.AppContainer
 import cmov.grupo16.aegis.feature_scanner.domain.repository.VillainDetectionRepository
+import cmov.grupo16.aegis.feature_scanner.data.util.ImageUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,11 +41,15 @@ class ScannerViewModel(
         _uiState.value = ScannerUiState.Analyzing
 
         viewModelScope.launch {
-            when (val result = repository.detectVillain(bitmap, rotationDegrees)) {
+            val uprightBitmap = withContext(Dispatchers.Default) {
+                ImageUtils.rotateIfNeeded(bitmap, rotationDegrees)
+            }
+
+            when (val result = repository.detectVillain(uprightBitmap, rotationDegrees = 0)) {
                 is NetworkResult.Success -> {
                     _uiState.value = ScannerUiState.Success(
                         villain = result.data,
-                        capturedBitmap = bitmap
+                        capturedBitmap = uprightBitmap
                     )
                 }
                 is NetworkResult.Error -> {
