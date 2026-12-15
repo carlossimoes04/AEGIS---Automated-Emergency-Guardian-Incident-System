@@ -8,13 +8,15 @@ import kotlinx.coroutines.flow.Flow
  *  longitude nunca são null: só entram incidentes com localização.)
  */
 data class MapIncident(
-    val id: String,            // chave do reporte no Firebase
-    val type: String,          // tipo de incidente escrito no reporte
+    val id: String, // chave do reporte no Firebase
+    val type: String, // tipo de incidente escrito no reporte
     val description: String,
     val latitude: Double,
     val longitude: Double,
-    val timestamp: Long,       // quando foi reportado (milissegundos)
-    val status: String         // estado atual: ver IncidentStatus
+    val timestamp: Long, // quando foi reportado (milissegundos)
+    val status: String, // estado atual: ver IncidentStatus
+    val imageUrl: String? = null,
+    val lastUpdated: Long = timestamp // momento da última atualização de estado
 )
 
 /**
@@ -41,4 +43,6 @@ interface IncidentFeedRepository {
      * Se a gravação falhar, chama onFailure com a mensagem de erro.
      */
     fun updateStatus(incidentId: String, status: String, onFailure: (String) -> Unit)
+
+    fun deleteIncident(incidentId: String)
 }

@@ -29,30 +29,35 @@ class FirebaseIncidentFeedRepository(
     private val firebaseDatabase: FirebaseDatabase
 ) : IncidentFeedRepository {
 
-    // O mesmo nó onde o Membro 3 grava os reportes
     private val reportsRef = firebaseDatabase.reference.child("reports")
 
     override fun observeIncidents(): Flow<List<MapIncident>> = callbackFlow {
 
         val listener = object : ValueEventListener {
 
-            // Chamado logo ao início e depois sempre que algo muda
             override fun onDataChange(snapshot: DataSnapshot) {
                 val incidents = mutableListOf<MapIncident>()
+                val now = System.currentTimeMillis()
 
-                // Percorrer todos os reportes guardados
                 for (child in snapshot.children) {
                     val report = child.getValue(IncidentReport::class.java)
 
-                    // Ignorar reportes sem coordenadas (não há onde os desenhar)
                     if (report == null || report.latitude == null || report.longitude == null) {
                         continue
                     }
 
-                    // O estado é um campo extra que só o mapa usa.
-                    // Reportes novos ainda não o têm -> contam como ACTIVE (vermelho).
                     val status = child.child("status").getValue(String::class.java)
                         ?: IncidentStatus.ACTIVE
+
+                    // Se ainda não houve mudanças de estado, usa o timestamp original
+                    val lastUpdated = child.child("lastUpdated").getValue(Long::class.java)
+                        ?: report.timestamp
+
+                    // Se expirou -> apaga do Firebase e não mostra no mapa
+                    if (isExpired(status, lastUpdated, now)) {
+                        child.ref.removeValue()
+                        continue
+                    }
 
                     incidents.add(
                         MapIncident(
@@ -62,7 +67,9 @@ class FirebaseIncidentFeedRepository(
                             latitude = report.latitude,
                             longitude = report.longitude,
                             timestamp = report.timestamp,
-                            status = status
+                            status = status,
+                            imageUrl = report.imageUrl,
+                            lastUpdated = lastUpdated
                         )
                     )
                 }
@@ -70,27 +77,50 @@ class FirebaseIncidentFeedRepository(
                 trySend(incidents)
             }
 
-            // Erro (ex.: sem internet ou sem permissão de leitura)
             override fun onCancelled(error: DatabaseError) {
                 close(error.toException())
             }
         }
 
         reportsRef.addValueEventListener(listener)
-
-        // Quando o mapa deixa de ouvir, removemos o listener
         awaitClose { reportsRef.removeEventListener(listener) }
     }
 
     /**
-     * Grava o novo estado em reports/<id>/status.
-     * Como o mapa está a ouvir o nó "reports", a cor muda logo para todos.
+     * Grava o novo estado E atualiza lastUpdated numa só operação atómica.
+     * Responder "DANGER, NO HELP YET" renova os 60 min;
+     * passar para IN_PROGRESS ou RESOLVED começa a contar os 30 min / 5 min a partir de agora.
      */
     override fun updateStatus(incidentId: String, status: String, onFailure: (String) -> Unit) {
-        reportsRef.child(incidentId).child("status").setValue(status)
-            // Se o Firebase recusar (ex.: regras sem permissão de escrita), avisamos
+        val updates = mapOf<String, Any>(
+            "status" to status,
+            "lastUpdated" to System.currentTimeMillis()
+        )
+        reportsRef.child(incidentId).updateChildren(updates)
             .addOnFailureListener { error ->
                 onFailure(error.message ?: "Erro desconhecido")
             }
+    }
+
+    override fun deleteIncident(incidentId: String) {
+        reportsRef.child(incidentId).removeValue()
+    }
+
+    companion object {
+        const val ACTIVE_TTL_MS = 60 * 60 * 1_000L       // 60 minutos
+        const val IN_PROGRESS_TTL_MS = 30 * 60 * 1_000L  // 30 minutos
+        const val RESOLVED_TTL_MS = 5 * 60 * 1_000L      // 5 minutos
+
+        fun ttlForStatus(status: String): Long = when (status) {
+            IncidentStatus.RESOLVED -> RESOLVED_TTL_MS
+            IncidentStatus.IN_PROGRESS -> IN_PROGRESS_TTL_MS
+            else -> ACTIVE_TTL_MS
+        }
+
+        fun isExpired(
+            status: String,
+            lastUpdated: Long,
+            now: Long = System.currentTimeMillis()
+        ): Boolean = now - lastUpdated > ttlForStatus(status)
     }
 }

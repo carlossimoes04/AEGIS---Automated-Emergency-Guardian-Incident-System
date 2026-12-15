@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 /**
  * MapViewModel (camada UI - lógica do ecrã do mapa)
@@ -45,7 +47,7 @@ import kotlinx.coroutines.launch
 data class UserLocation(
     val latitude: Double,
     val longitude: Double,
-    val accuracyMeters: Float   // margem de erro do GPS em metros (ex.: ±12 m)
+    val accuracyMeters: Float // margem de erro do GPS em metros (ex.: ±12 m)
 )
 
 /**
@@ -54,19 +56,22 @@ data class UserLocation(
  */
 data class MapUiState(
     val hasLocationPermission: Boolean = false, // o utilizador deu permissão?
-    val permissionDenied: Boolean = false,      // recusou? -> mostrar aviso
-    val userLocation: UserLocation? = null,     // null = GPS ainda à procura
-    val errorMessage: String? = null,           // null = sem erros
+    val permissionDenied: Boolean = false, // recusou? -> mostrar aviso
+    val userLocation: UserLocation? = null, // null = GPS ainda à procura
+    val errorMessage: String? = null, // null = sem erros
 
-    // ---- NOVO: incidentes (marcadores + zonas de perigo) ----
+    // incidentes (marcadores + zonas de perigo)
     val incidents: List<MapIncident> = emptyList(), // reportes vindos do Firebase
-    val selectedIncident: MapIncident? = null,      // != null -> abre o bottom sheet
+    val selectedIncident: MapIncident? = null, // != null -> abre o bottom sheet
 
-    // ---- NOVO: alerta do acelerómetro ----
-    val showSafetyCheck: Boolean = false,           // true -> mostra "Are you OK?"
+    // alerta do acelerómetro
+    val showSafetyCheck: Boolean = false, // true -> mostra "Are you OK?"
 
-    // ---- NOVO: pergunta "O perigo ainda existe?" ----
-    val incidentToConfirm: MapIncident? = null      // != null -> mostra a pergunta
+    // pergunta "O perigo ainda existe?"
+    val incidentToConfirm: MapIncident? = null, // != null -> mostra a pergunta
+
+    val impactDetectionEnabled: Boolean = true,
+    val proximityCheckEnabled: Boolean = true
 )
 
 class MapViewModel(
@@ -89,22 +94,28 @@ class MapViewModel(
     // Incidentes sobre os quais já perguntámos (para não perguntar 2 vezes)
     private val askedIncidentIds = mutableSetOf<String>()
 
-    // =====================================================================
-    // NOVO: o acelerómetro arranca quando o ViewModel é criado.
+    // O acelerómetro arranca quando o ViewModel é criado
     // Este ViewModel é criado no AegisNavGraph e vive enquanto a app
-    // estiver aberta -> o sensor fica ativo em TODOS os ecrãs.
-    // =====================================================================
+    // estiver aberta -> o sensor fica ativo em todos os ecrãs
     init {
         accelerometer.start()
 
         viewModelScope.launch {
-            // Sempre que o sensor deteta um movimento brusco...
+            // detetar um movimento brusco
             accelerometer.strongMovements.collect {
-                // ...mostramos o alerta "Are you OK?" (só com login feito,
-                // porque sem login não é possível gravar o reporte)
-                if (authRepository.getCurrentUser() != null) {
+                // mostrar o alerta "Are you OK?" (só com login feito,
+                // porque sem login não é possível gravar o report)
+                if (authRepository.getCurrentUser() != null && _uiState.value.impactDetectionEnabled) {
                     _uiState.update { it.copy(showSafetyCheck = true) }
                 }
+            }
+        }
+
+        // Verifica periodicamente se algum incidente no mapa já expirou
+        viewModelScope.launch {
+            while (isActive) {
+                delay(EXPIRATION_CHECK_INTERVAL_MS)
+                cleanupExpiredIncidents()
             }
         }
     }
@@ -114,9 +125,7 @@ class MapViewModel(
         accelerometer.stop()
     }
 
-    // =====================================================================
-    // GPS (igual ao que já tinhas)
-    // =====================================================================
+    // GPS
 
     /** Chamado pelo ecrã depois de o utilizador responder ao pedido de permissão. */
     fun onPermissionResult(granted: Boolean) {
@@ -252,9 +261,7 @@ class MapViewModel(
         }
     }
 
-    // =====================================================================
-    // NOVO: "O perigo ainda existe?" (confirmação da comunidade)
-    // =====================================================================
+    // "O perigo ainda existe?" (confirmação da comunidade)
 
     /**
      * Procura um incidente PERTO do utilizador (menos de 200 m) sobre o qual
@@ -263,6 +270,7 @@ class MapViewModel(
      */
     private fun checkNearbyIncidents() {
         val state = _uiState.value
+        if (!state.proximityCheckEnabled) return
         val user = state.userLocation ?: return
 
         // Já está um alerta no ecrã? Não mostrar outro por cima.
@@ -295,21 +303,71 @@ class MapViewModel(
         _uiState.update { it.copy(incidentToConfirm = null) }
     }
 
+    /** Marca o incidente ativo mais próximo do utilizador como RESOLVED (usado por comando de voz). */
+    fun markNearestIncidentResolved() {
+        val state = _uiState.value
+        val user = state.userLocation ?: return
+        val nearest = state.incidents
+            .filter { it.status != IncidentStatus.RESOLVED }
+            .minByOrNull { distanceInMeters(user, it) }
+            ?: return
+
+        incidentFeedRepository.updateStatus(nearest.id, IncidentStatus.RESOLVED) { error ->
+            _uiState.update { it.copy(errorMessage = "Não foi possível atualizar o estado: $error") }
+        }
+    }
+
     /** O utilizador fechou a pergunta sem responder ("Não sei"). */
     fun onIncidentConfirmDismissed() {
         _uiState.update { it.copy(incidentToConfirm = null) }
     }
 
+    private fun cleanupExpiredIncidents() {
+        val state = _uiState.value
+        if (state.incidents.isEmpty()) return
+
+        val now = System.currentTimeMillis()
+        val expiredIds = state.incidents
+            .filter { FirebaseIncidentFeedRepository.isExpired(it.status, it.lastUpdated, now) }
+            .map { it.id }
+
+        if (expiredIds.isEmpty()) return
+
+        // Apaga do Firebase (o listener remove-os logo do mapa para todos os utilizadores)
+        expiredIds.forEach { id ->
+            incidentFeedRepository.deleteIncident(id)
+        }
+
+        // Fecha o BottomSheet ou diálogo se pertenciam a um incidente acabado de expirar
+        _uiState.update { current ->
+            current.copy(
+                selectedIncident = current.selectedIncident?.takeUnless { it.id in expiredIds },
+                incidentToConfirm = current.incidentToConfirm?.takeUnless { it.id in expiredIds }
+            )
+        }
+    }
+
+    fun setImpactDetectionEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(impactDetectionEnabled = enabled) }
+        if (enabled) accelerometer.start() else accelerometer.stop()
+    }
+
+    fun setProximityCheckEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(proximityCheckEnabled = enabled) }
+    }
+
     companion object {
         // Distância a partir da qual consideramos que o utilizador está "perto"
         // A pergunta aparece assim que se entra no círculo
-// (+20 m de margem, porque o GPS tem sempre algum erro)
+        // (+20 m de margem, porque o GPS tem sempre algum erro)
         private val NEARBY_DISTANCE_METERS = DANGER_ZONE_RADIUS_METERS.toFloat() + 20f
         // Não perguntar sobre reportes com menos de 1 minuto (ex.: o que acabaste de fazer)
         private const val ONE_MINUTE_MS = 60_000L
 
         // De quanto em quanto tempo pedimos uma posição nova
         private const val LOCATION_INTERVAL_MS = 5_000L // 5 segundos
+
+        private const val EXPIRATION_CHECK_INTERVAL_MS = 30_000L // verifica a cada 30 segundos
 
         /**
          * Factory: ensina o Android a CRIAR este ViewModel, porque precisa
