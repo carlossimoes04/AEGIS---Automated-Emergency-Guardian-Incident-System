@@ -33,6 +33,19 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.foundation.layout.Box
+import cmov.grupo16.aegis.feature_jarvis.domain.model.JarvisAction
+import cmov.grupo16.aegis.feature_jarvis.ui.JarvisViewModel
+import cmov.grupo16.aegis.feature_jarvis.ui.components.JarvisHudOverlay
+import cmov.grupo16.aegis.feature_map.domain.incidents.IncidentStatus
+import cmov.grupo16.aegis.feature_map.ui.MapUiState
+import cmov.grupo16.aegis.feature_map.ui.distanceInMeters
+import cmov.grupo16.aegis.feature_auth.ui.ProfileScreen
+import cmov.grupo16.aegis.core.model.Villain
 import cmov.grupo16.aegis.feature_map.ui.MapScreen
 import cmov.grupo16.aegis.feature_map.ui.MapViewModel
 import cmov.grupo16.aegis.feature_map.ui.components.IncidentStatusDialog
@@ -46,6 +59,8 @@ import cmov.grupo16.aegis.feature_auth.ui.AuthViewModel
 import cmov.grupo16.aegis.feature_auth.ui.LoginScreen
 import cmov.grupo16.aegis.feature_auth.ui.RegisterScreen
 import cmov.grupo16.aegis.feature_report.ui.ReportViewModel
+import cmov.grupo16.aegis.feature_scanner.data.util.ImageUtils
+
 private data class BottomNavItem(
     val route: String,
     val label: String,
@@ -61,6 +76,38 @@ fun AegisNavGraph(
     val scannerViewModel: ScannerViewModel = viewModel(factory = ScannerViewModel.Factory)
     val mapViewModel: MapViewModel = viewModel(factory = MapViewModel.Factory)
     val mapUiState by mapViewModel.uiState.collectAsStateWithLifecycle()
+    var pendingVillain by remember { mutableStateOf<Villain?>(null) }
+    var pendingImageUrl by remember { mutableStateOf<String?>(null) }
+
+    val jarvisViewModel: JarvisViewModel = viewModel(factory = JarvisViewModel.Factory)
+    val jarvisUiState by jarvisViewModel.uiState.collectAsStateWithLifecycle()
+
+    // campos opcionais preenchidos por comando de voz (ex.: "Report Ultron")
+    var voiceReportType by remember { mutableStateOf<String?>(null) }
+    var voiceReportDescription by remember { mutableStateOf<String?>(null) }
+
+    fun clearPendingReportData() {
+        pendingVillain = null
+        pendingImageUrl = null
+        voiceReportType = null
+        voiceReportDescription = null
+    }
+
+    fun navigateToTab(route: String) {
+        if (route == navController.currentDestination?.route) return
+
+        if (route == ScreenRoutes.MAP) {
+            val popped = navController.popBackStack(ScreenRoutes.MAP, inclusive = false)
+            if (!popped) {
+                navController.navigate(ScreenRoutes.MAP) { launchSingleTop = true }
+            }
+        } else {
+            navController.navigate(route) {
+                popUpTo(ScreenRoutes.MAP) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
 
     val authViewModel: AuthViewModel = viewModel(
         factory = AuthViewModel.Factory
@@ -73,27 +120,82 @@ fun AegisNavGraph(
 
     LaunchedEffect(authUiState.isAuthenticated) {
         if (authUiState.isAuthenticated &&
-            currentRoute != ScreenRoutes.MAP
+            (currentRoute == ScreenRoutes.LOGIN || currentRoute == ScreenRoutes.REGISTER)
         ) {
             navController.navigate(ScreenRoutes.MAP) {
-                popUpTo(ScreenRoutes.LOGIN) {
-                    inclusive = true
-                }
+                popUpTo(ScreenRoutes.LOGIN) { inclusive = true }
                 launchSingleTop = true
             }
+        } else if (!authUiState.isAuthenticated &&
+            currentRoute != null &&
+            currentRoute != ScreenRoutes.LOGIN &&
+            currentRoute != ScreenRoutes.REGISTER
+        ) {
+            navController.navigate(ScreenRoutes.LOGIN) {
+                popUpTo(0) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        jarvisViewModel.commands.collect { command ->
+            when (command.action) {
+                JarvisAction.OPEN_SCANNER -> {
+                    scannerViewModel.resetScanner()
+                    navigateToTab(ScreenRoutes.SCANNER)
+                }
+                JarvisAction.OPEN_MAP -> {
+                    navigateToTab(ScreenRoutes.MAP)
+                }
+                JarvisAction.OPEN_PROFILE -> {
+                    navigateToTab(ScreenRoutes.PROFILE)
+                }
+                JarvisAction.OPEN_REPORT -> {
+                    clearPendingReportData()
+                    voiceReportType = command.reportType
+                    voiceReportDescription = command.reportDescription
+                    navigateToTab(ScreenRoutes.REPORT)
+                }
+                JarvisAction.EMERGENCY_REPORT -> {
+                    mapViewModel.onUserNeedsHelp()
+                }
+                JarvisAction.MARK_RESOLVED -> {
+                    mapViewModel.markNearestIncidentResolved()
+                }
+                JarvisAction.NEAREST_THREAT,
+                JarvisAction.CHAT_ONLY -> Unit
+            }
+        }
+    }
+
+    // Voz proativa pelo ecossistema (Acelerómetro e Proximidade)
+    LaunchedEffect(mapUiState.showSafetyCheck) {
+        if (mapUiState.showSafetyCheck) {
+            jarvisViewModel.announceProactively("Impact detected. Agent, are you okay?")
+        }
+    }
+
+    LaunchedEffect(mapUiState.incidentToConfirm?.id) {
+        mapUiState.incidentToConfirm?.let { incident ->
+            jarvisViewModel.announceProactively(
+                "Warning. Entering danger zone: ${incident.type}. Is the threat still active?"
+            )
         }
     }
 
     val showBottomBar = currentRoute in listOf(
         ScreenRoutes.MAP,
         ScreenRoutes.SCANNER,
-        ScreenRoutes.REPORT
+        ScreenRoutes.REPORT,
+        ScreenRoutes.PROFILE
     )
 
     val navItems = listOf(
         BottomNavItem(ScreenRoutes.MAP, "MAP", Icons.Default.Map),
         BottomNavItem(ScreenRoutes.SCANNER, "SCANNER", Icons.Default.CameraAlt),
-        BottomNavItem(ScreenRoutes.REPORT, "REPORT", Icons.Default.AddAlert)
+        BottomNavItem(ScreenRoutes.REPORT, "REPORT", Icons.Default.AddAlert),
+        BottomNavItem(ScreenRoutes.PROFILE, "PROFILE", Icons.Default.Person)
     )
 
     Scaffold(
@@ -108,182 +210,229 @@ fun AegisNavGraph(
                         if (item.route == ScreenRoutes.SCANNER) {
                             scannerViewModel.resetScanner()
                         }
-                        navController.navigate(item.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
-                            }
-                            launchSingleTop = true
-                            restoreState = true
+                        if (item.route == ScreenRoutes.REPORT) {
+                            clearPendingReportData()
                         }
+                        navigateToTab(item.route)
                     }
                 )
             }
         }
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = if (authUiState.isAuthenticated) {
-                ScreenRoutes.MAP
-            } else {
-                ScreenRoutes.LOGIN
-            },
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
         ) {
-            // Login
-            composable(ScreenRoutes.LOGIN) {
-                LoginScreen(
-                    isLoading = authUiState.isLoading,
-                    errorMessage = authUiState.errorMessage,
-                    onLogin = { email, password ->
-                        authViewModel.login(email, password)
-                    },
-                    onNavigateToRegister = {
-                        authViewModel.clearError()
-                        navController.navigate(ScreenRoutes.REGISTER)
-                    }
-                )
-            }
-
-            // Register
-            composable(ScreenRoutes.REGISTER) {
-                RegisterScreen(
-                    isLoading = authUiState.isLoading,
-                    errorMessage = authUiState.errorMessage,
-                    onRegister = { email, password ->
-                        authViewModel.register(email, password)
-                    },
-                    onNavigateToLogin = {
-                        authViewModel.clearError()
-                        navController.popBackStack()
-                    }
-                )
-            }
-
-            // Map
-            composable(ScreenRoutes.MAP) {
-                MapScreen(
-                    viewModel = mapViewModel,
-                    onOpenScanner = {
-                        scannerViewModel.resetScanner()
-                        navController.navigate(ScreenRoutes.SCANNER) {
-                            launchSingleTop = true
+            NavHost(
+                navController = navController,
+                startDestination = if (authUiState.isAuthenticated) {
+                    ScreenRoutes.MAP
+                } else {
+                    ScreenRoutes.LOGIN
+                },
+                modifier = Modifier.fillMaxSize()
+            ) {
+                // Login
+                composable(ScreenRoutes.LOGIN) {
+                    LoginScreen(
+                        isLoading = authUiState.isLoading,
+                        errorMessage = authUiState.errorMessage,
+                        onLogin = { email, password ->
+                            authViewModel.login(email, password)
+                        },
+                        onNavigateToRegister = {
+                            authViewModel.clearError()
+                            navController.navigate(ScreenRoutes.REGISTER)
                         }
-                    },
-                    onReportIncident = { _, _ ->
-                        navController.navigate(ScreenRoutes.REPORT) {
-                            launchSingleTop = true
+                    )
+                }
+
+                // Register
+                composable(ScreenRoutes.REGISTER) {
+                    RegisterScreen(
+                        isLoading = authUiState.isLoading,
+                        errorMessage = authUiState.errorMessage,
+                        onRegister = { email, password ->
+                            authViewModel.register(email, password)
+                        },
+                        onNavigateToLogin = {
+                            authViewModel.clearError()
+                            navController.popBackStack()
+                        }
+                    )
+                }
+
+                // Map
+                composable(ScreenRoutes.MAP) {
+                    MapScreen(
+                        viewModel = mapViewModel,
+                        onOpenScanner = {
+                            scannerViewModel.resetScanner()
+                            navController.navigate(ScreenRoutes.SCANNER) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onReportIncident = { _, _ ->
+                            clearPendingReportData()
+                            navController.navigate(ScreenRoutes.REPORT) {
+                                launchSingleTop = true
+                            }
+                        }
+                    )
+                }
+
+                // Camera Scanner
+                composable(ScreenRoutes.SCANNER) {
+                    val uiState by scannerViewModel.uiState.collectAsStateWithLifecycle()
+
+                    LaunchedEffect(uiState) {
+                        if (uiState is ScannerUiState.Success) {
+                            navController.navigate(ScreenRoutes.RESULT) {
+                                popUpTo(ScreenRoutes.SCANNER) { inclusive = true }
+                            }
                         }
                     }
-                )
-            }
 
-            // Camera Scanner
-            composable(ScreenRoutes.SCANNER) {
-                val uiState by scannerViewModel.uiState.collectAsStateWithLifecycle()
+                    CameraScannerScreen(
+                        uiState = uiState,
+                        onImageCaptured = { bitmap, rotation ->
+                            scannerViewModel.onImageCaptured(bitmap, rotation)
+                        },
+                        onCameraError = { error ->
+                            scannerViewModel.onCameraError(error)
+                        },
+                        onRetry = {
+                            scannerViewModel.resetScanner()
+                        }
+                    )
+                }
 
-                LaunchedEffect(uiState) {
+                // Result screen
+                composable(ScreenRoutes.RESULT) {
+                    val uiState by scannerViewModel.uiState.collectAsStateWithLifecycle()
+
                     if (uiState is ScannerUiState.Success) {
-                        navController.navigate(ScreenRoutes.RESULT) {
-                            popUpTo(ScreenRoutes.SCANNER) { inclusive = true }
+                        val successState = uiState as ScannerUiState.Success
+                        LaunchedEffect(successState.villain) {
+                            jarvisViewModel.announceProactively(
+                                "Target identified: ${successState.villain.name}. Threat level ${successState.villain.threatLevel} out of 5."
+                            )
                         }
+                        DetectionResultScreen(
+                            villain = successState.villain,
+                            capturedBitmap = successState.capturedBitmap,
+                            onReportIncident = { villain ->
+                                pendingVillain = villain
+                                pendingImageUrl = villain.officialImageUrl?.takeIf { it.isNotBlank() }
+                                    ?: ImageUtils.bitmapToBase64DataUrl(
+                                        bitmap = successState.capturedBitmap,
+                                        maxDimension = 256,
+                                        jpegQuality = 65
+                                    )
+                                scannerViewModel.resetScanner()
+                                navController.navigate(ScreenRoutes.REPORT) {
+                                    popUpTo(ScreenRoutes.RESULT) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            },
+                            onRetryScan = {
+                                scannerViewModel.resetScanner()
+                                navController.navigate(ScreenRoutes.SCANNER) {
+                                    popUpTo(ScreenRoutes.RESULT) { inclusive = true }
+                                }
+                            }
+                        )
                     }
                 }
 
-                CameraScannerScreen(
-                    uiState = uiState,
-                    onImageCaptured = { bitmap, rotation ->
-                        scannerViewModel.onImageCaptured(bitmap, rotation)
-                    },
-                    onCameraError = { error ->
-                        scannerViewModel.onCameraError(error)
-                    },
-                    onRetry = {
-                        scannerViewModel.resetScanner()
-                    }
-                )
-            }
+                // Incident Report
+                composable(ScreenRoutes.REPORT) {
+                    val reportViewModel: ReportViewModel = viewModel(
+                        factory = ReportViewModel.Factory
+                    )
+                    val reportUiState by reportViewModel.uiState.collectAsStateWithLifecycle()
+                    val mapState by mapViewModel.uiState.collectAsStateWithLifecycle()
 
-            // Result screen
-            composable(ScreenRoutes.RESULT) {
-                val uiState by scannerViewModel.uiState.collectAsStateWithLifecycle()
+                    ReportScreen(
+                        latitude = mapState.userLocation?.latitude,
+                        longitude = mapState.userLocation?.longitude,
+                        initialIncidentType = pendingVillain?.name ?: voiceReportType.orEmpty(),
+                        initialDescription = pendingVillain?.let {
+                            "AI Scanner detection - Threat Level ${it.threatLevel}/5."
+                        } ?: voiceReportDescription.orEmpty(),
+                        onBack = {
+                            clearPendingReportData()
+                            navController.popBackStack()
+                        },
+                        onSubmit = { incidentType, description ->
+                            reportViewModel.submitReport(
+                                incidentType = incidentType,
+                                description = description,
+                                latitude = mapState.userLocation?.latitude,
+                                longitude = mapState.userLocation?.longitude,
+                                imageUrl = pendingImageUrl
+                            )
+                        }
+                    )
 
-                if (uiState is ScannerUiState.Success) {
-                    val successState = uiState as ScannerUiState.Success
-                    DetectionResultScreen(
-                        villain = successState.villain,
-                        capturedBitmap = successState.capturedBitmap,
-                        onReportIncident = { villain ->
-                            // TODO: Joana - pré-preencher o ReportScreen com os dados do vilão
+                    LaunchedEffect(reportUiState.isSuccess) {
+                        if (reportUiState.isSuccess) {
+                            clearPendingReportData()
                             Toast.makeText(
                                 context,
-                                "Report Ready: ${villain.name} (Level ${villain.threatLevel})",
+                                "Incident report submitted successfully!",
                                 Toast.LENGTH_SHORT
                             ).show()
-                            scannerViewModel.resetScanner()
-                            navController.popBackStack(ScreenRoutes.MAP, inclusive = false)
-                        },
-                        onRetryScan = {
-                            scannerViewModel.resetScanner()
-                            navController.navigate(ScreenRoutes.SCANNER) {
-                                popUpTo(ScreenRoutes.RESULT) { inclusive = true }
-                            }
+
+                            navController.popBackStack(
+                                ScreenRoutes.MAP,
+                                inclusive = false
+                            )
+                        }
+                    }
+
+                    LaunchedEffect(reportUiState.errorMessage) {
+                        reportUiState.errorMessage?.let { error ->
+                            Toast.makeText(
+                                context,
+                                error,
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+                // Profile & Settings
+                composable(ScreenRoutes.PROFILE) {
+                    ProfileScreen(
+                        email = authUiState.currentUser?.email.orEmpty(),
+                        uid = authUiState.currentUser?.uid.orEmpty(),
+                        impactAlertsEnabled = mapUiState.impactDetectionEnabled,
+                        onToggleImpact = { enabled -> mapViewModel.setImpactDetectionEnabled(enabled) },
+                        proximityAlertsEnabled = mapUiState.proximityCheckEnabled,
+                        onToggleProximity = { enabled -> mapViewModel.setProximityCheckEnabled(enabled) },
+                        isVoiceEnabled = jarvisUiState.isVoiceEnabled,
+                        onToggleVoice = { enabled -> jarvisViewModel.setVoiceEnabled(enabled) },
+                        onLogout = {
+                            clearPendingReportData()
+                            jarvisViewModel.dismissHud()
+                            authViewModel.logout()
                         }
                     )
                 }
             }
 
-            // Incident Report
-            composable(ScreenRoutes.REPORT) {
-                val reportViewModel: ReportViewModel = viewModel(
-                    factory = ReportViewModel.Factory
-                )
-
-                val reportUiState by reportViewModel.uiState.collectAsStateWithLifecycle()
-
-                val mapState by mapViewModel.uiState.collectAsStateWithLifecycle()
-
-                ReportScreen(
-                    latitude = mapState.userLocation?.latitude,
-                    longitude = mapState.userLocation?.longitude,
-                    onBack = {
-                        navController.popBackStack()
+            // A.E.G.I.S.
+            if (authUiState.isAuthenticated && showBottomBar) {
+                JarvisHudOverlay(
+                    uiState = jarvisUiState,
+                    onActivateVoice = {
+                        val summary = buildAppContextSummary(currentRoute, mapUiState)
+                        jarvisViewModel.startListening(summary)
                     },
-                    onSubmit = { incidentType, description ->
-                        reportViewModel.submitReport(
-                            incidentType = incidentType,
-                            description = description,
-                            latitude = mapState.userLocation?.latitude,
-                            longitude = mapState.userLocation?.longitude
-                        )
-                    }
+                    onStopListening = { jarvisViewModel.stopListening() },
+                    onDismiss = { jarvisViewModel.dismissHud() }
                 )
-
-                LaunchedEffect(reportUiState.isSuccess) {
-                    if (reportUiState.isSuccess) {
-                        Toast.makeText(
-                            context,
-                            "Incident report submitted successfully!",
-                            Toast.LENGTH_SHORT
-                        ).show()
-
-                        navController.popBackStack(
-                            ScreenRoutes.MAP,
-                            inclusive = false
-                        )
-                    }
-                }
-
-                LaunchedEffect(reportUiState.errorMessage) {
-                    reportUiState.errorMessage?.let { error ->
-                        Toast.makeText(
-                            context,
-                            error,
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }
             }
         }
     }
@@ -354,4 +503,29 @@ private fun AegisBottomBar(
             }
         }
     }
+}
+private fun buildAppContextSummary(
+    currentRoute: String?,
+    mapUiState: MapUiState
+): String {
+    val activeIncidents = mapUiState.incidents.filter { it.status != IncidentStatus.RESOLVED }
+    val userLoc = mapUiState.userLocation
+
+    val gpsInfo = if (userLoc != null) {
+        "GPS active (lat=${"%.4f".format(userLoc.latitude)}, lng=${"%.4f".format(userLoc.longitude)})"
+    } else {
+        "GPS unavailable"
+    }
+
+    val nearestInfo = if (userLoc != null && activeIncidents.isNotEmpty()) {
+        val nearest = activeIncidents.minByOrNull { distanceInMeters(userLoc, it) }!!
+        val distMeters = distanceInMeters(userLoc, nearest).toInt()
+        "Nearest active threat: ${nearest.type} (${nearest.status}) at ${distMeters}m. Total active threats: ${activeIncidents.size}."
+    } else if (activeIncidents.isNotEmpty()) {
+        "Total active threats: ${activeIncidents.size} (distance unknown without GPS)."
+    } else {
+        "No active threats reported nearby."
+    }
+
+    return "Current screen: ${currentRoute ?: "unknown"}. $gpsInfo. $nearestInfo"
 }

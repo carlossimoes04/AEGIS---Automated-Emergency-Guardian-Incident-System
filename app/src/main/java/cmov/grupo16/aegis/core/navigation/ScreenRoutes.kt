@@ -9,4 +9,5 @@ object ScreenRoutes {
     const val SCANNER = "scanner"
     const val RESULT = "result"
     const val REPORT = "report"
+    const val PROFILE = "profile"
 }
