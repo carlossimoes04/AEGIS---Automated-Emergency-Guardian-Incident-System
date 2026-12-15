@@ -13,6 +13,8 @@ import cmov.grupo16.aegis.feature_auth.data.repository.UserRepositoryImpl
 import cmov.grupo16.aegis.feature_auth.domain.UserRepository
 import cmov.grupo16.aegis.feature_report.data.repository.IncidentReportRepositoryImpl
 import cmov.grupo16.aegis.feature_report.domain.IncidentReportRepository
+import cmov.grupo16.aegis.feature_jarvis.data.repository.JarvisRepositoryImpl
+import cmov.grupo16.aegis.feature_jarvis.domain.repository.JarvisRepository
 
 /**
  * Manual Dependency Injection container holding app-wide singletons.
@@ -67,6 +69,14 @@ object AppContainer {
     val incidentReportRepository: IncidentReportRepository by lazy {
         IncidentReportRepositoryImpl(
             firebaseDatabase = firebaseDatabase
+        )
+    }
+
+    // A.E.G.I.S. Voice Assistant Repository
+    val jarvisRepository: JarvisRepository by lazy {
+        JarvisRepositoryImpl(
+            nvidiaApiService = nvidiaApiService,
+            gson = gson
         )
     }
 }

@@ -23,6 +23,16 @@
     <!-- Audio Recording -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Necessário no Android 11+ (targetSdk 30+) para aceder aos serviços nativos de STT e TTS -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
