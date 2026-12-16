@@ -14,7 +14,20 @@ interface FandomApiService {
         @Query("action") action: String = "query",
         @Query("prop") prop: String = "pageimages|categories",
         @Query("pithumbsize") thumbSize: Int = 600,
-        @Query("cllimit") categoryLimit: String = "max",
+        @Query("clcategories") categoriesFilter: String = "Category:Villains|Category:Disambiguations",
+        @Query("redirects") redirects: Int = 1,
+        @Query("format") format: String = "json"
+    ): FandomResponse
+
+    @GET("api.php")
+    suspend fun searchVillainPages(
+        @Query("gsrsearch") searchQuery: String,
+        @Query("action") action: String = "query",
+        @Query("generator") generator: String = "search",
+        @Query("gsrlimit") limit: Int = 10,
+        @Query("prop") prop: String = "pageimages|categories",
+        @Query("pithumbsize") thumbSize: Int = 600,
+        @Query("clcategories") categoriesFilter: String = "Category:Villains",
         @Query("redirects") redirects: Int = 1,
         @Query("format") format: String = "json"
     ): FandomResponse

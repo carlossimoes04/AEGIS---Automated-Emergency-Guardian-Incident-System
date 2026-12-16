@@ -1,4 +1,4 @@
-package cmov.grupo16.aegis.feature_auth.data.repository
+package cmov.grupo16.aegis.feature_auth.data
 
 import cmov.grupo16.aegis.feature_auth.data.model.UserProfile
 import cmov.grupo16.aegis.feature_auth.domain.UserRepository

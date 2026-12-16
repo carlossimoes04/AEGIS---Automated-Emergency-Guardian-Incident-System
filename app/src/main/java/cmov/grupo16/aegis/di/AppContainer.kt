@@ -9,12 +9,13 @@ import cmov.grupo16.aegis.feature_scanner.domain.repository.VillainDetectionRepo
 import com.google.firebase.auth.FirebaseAuth
 import com.google.gson.Gson
 import com.google.firebase.database.FirebaseDatabase
-import cmov.grupo16.aegis.feature_auth.data.repository.UserRepositoryImpl
+import cmov.grupo16.aegis.feature_auth.data.UserRepositoryImpl
 import cmov.grupo16.aegis.feature_auth.domain.UserRepository
 import cmov.grupo16.aegis.feature_report.data.repository.IncidentReportRepositoryImpl
 import cmov.grupo16.aegis.feature_report.domain.IncidentReportRepository
 import cmov.grupo16.aegis.feature_jarvis.data.repository.JarvisRepositoryImpl
 import cmov.grupo16.aegis.feature_jarvis.domain.repository.JarvisRepository
+import cmov.grupo16.aegis.feature_scanner.data.remote.WikipediaApiService
 
 /**
  * Manual Dependency Injection container holding app-wide singletons.
@@ -31,10 +32,15 @@ object AppContainer {
         FandomApiService.create()
     }
 
+    val wikipediaApiService: WikipediaApiService by lazy {
+        WikipediaApiService.create()
+    }
+
     val villainDetectionRepository: VillainDetectionRepository by lazy {
         VillainDetectionRepositoryImpl(
             nvidiaApiService = nvidiaApiService,
             fandomApiService = fandomApiService,
+            wikipediaApiService = wikipediaApiService,
             gson = gson
         )
     }
