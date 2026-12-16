@@ -33,7 +33,7 @@ class VoiceOutputManager(
         if (status != TextToSpeech.SUCCESS) return
 
         val engine = tts ?: return
-        val preferredLocale = Locale.US // ou Locale.getDefault() se preferires PT
+        val preferredLocale = Locale.US
         val langResult = engine.setLanguage(preferredLocale)
         if (langResult == TextToSpeech.LANG_MISSING_DATA ||
             langResult == TextToSpeech.LANG_NOT_SUPPORTED
